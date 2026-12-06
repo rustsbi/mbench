@@ -13,6 +13,7 @@ use crate::{
     platform::{
         boot::MAX_HARTS,
         mmu::{self, SatpTarget},
+        timer,
         trap::{self, TrapHookMode},
     },
     sbi,
@@ -29,6 +30,8 @@ unsafe extern "C" fn mbench_ap_rust_entry(_hart_id: usize, slot_idx: usize) -> !
     assert!(slot_idx < MAX_HARTS, "worker slot index out of bounds");
     // SAFETY: `mbench_ap_start` initialized `tp` to `&HART_LOCALS[slot_idx]`.
     unsafe { trap::init_on_current_hart() };
+    // Discard any supervisor timer deadline before the worker starts polling.
+    let _ = timer::probe_stimecmp_writable();
     let slot = slot_ref(slot_idx);
     let mut seen_epoch = slot.epoch.load(Ordering::Acquire);
     slot.state.store(WORKER_PARKED, Ordering::Release);
