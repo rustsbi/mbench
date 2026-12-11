@@ -6,8 +6,8 @@ use mbench_core::{engine::ParallelWorkFn, record::CounterAvailability};
 use riscv::register::{sie, sip, sstatus};
 
 use super::{
-    CMD_READ_TARGET_PAGE, CMD_RUN_PARALLEL, CMD_SET_IPI_MODE, CMD_SET_SATP, CMD_STOP,
-    START_BARRIER, SV39_CFG, WORKER_PARKED, barrier_decode, slot_ref,
+    CMD_READ_TARGET_PAGE, CMD_RFENCE_GUEST, CMD_RUN_PARALLEL, CMD_SET_IPI_MODE, CMD_SET_SATP,
+    CMD_STOP, START_BARRIER, SV39_CFG, WORKER_PARKED, barrier_decode, guest::GuestWorker, slot_ref,
 };
 use crate::{
     platform::{
@@ -30,6 +30,7 @@ unsafe extern "C" fn mbench_ap_rust_entry(_hart_id: usize, slot_idx: usize) -> !
     // SAFETY: `mbench_ap_start` initialized `tp` to `&HART_LOCALS[slot_idx]`.
     unsafe { trap::init_on_current_hart() };
     let slot = slot_ref(slot_idx);
+    let mut guest = GuestWorker::default();
     let mut seen_epoch = slot.epoch.load(Ordering::Acquire);
     slot.state.store(WORKER_PARKED, Ordering::Release);
 
@@ -43,7 +44,8 @@ unsafe extern "C" fn mbench_ap_rust_entry(_hart_id: usize, slot_idx: usize) -> !
         };
         seen_epoch = ep;
 
-        match slot.cmd.load(Ordering::Relaxed) {
+        let cmd = slot.cmd.load(Ordering::Relaxed);
+        match cmd {
             CMD_RUN_PARALLEL => {
                 let fn_addr = slot.param0.load(Ordering::Relaxed);
                 let iters = slot.param1.load(Ordering::Relaxed) as u64;
@@ -142,6 +144,10 @@ unsafe extern "C" fn mbench_ap_rust_entry(_hart_id: usize, slot_idx: usize) -> !
                 // CAST: the numeric address is a valid `*const u64` while the guard is active.
                 let val = unsafe { core::ptr::read_volatile(addr as *const u64) };
                 slot.probe_val.store(val, Ordering::Release);
+                slot.done_epoch.store(ep, Ordering::Release);
+            }
+            CMD_RFENCE_GUEST => {
+                slot.probe_val.store(guest.probe(slot), Ordering::Relaxed);
                 slot.done_epoch.store(ep, Ordering::Release);
             }
             _ => {

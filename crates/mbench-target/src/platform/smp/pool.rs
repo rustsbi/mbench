@@ -8,9 +8,9 @@ use mbench_core::{
 };
 
 use super::{
-    CMD_NONE, CMD_READ_TARGET_PAGE, CMD_RUN_PARALLEL, CMD_SET_IPI_MODE, CMD_SET_SATP, CMD_STOP,
-    COUNTER_AVAIL_BITS, READY_BARRIER, START_BARRIER, SV39_CFG, WORKER_OFFLINE, WORKER_PARKED,
-    WORKER_STOPPED, barrier_cancel, barrier_epoch, slot_ref,
+    CMD_NONE, CMD_READ_TARGET_PAGE, CMD_RFENCE_GUEST, CMD_RUN_PARALLEL, CMD_SET_IPI_MODE,
+    CMD_SET_SATP, CMD_STOP, COUNTER_AVAIL_BITS, READY_BARRIER, START_BARRIER, SV39_CFG,
+    WORKER_OFFLINE, WORKER_PARKED, WORKER_STOPPED, barrier_cancel, barrier_epoch, slot_ref,
 };
 use crate::{
     platform::{
@@ -225,20 +225,39 @@ impl HsmHartPool {
         slot_idx: usize,
         addr: usize,
     ) -> Result<u64, FailReason> {
+        self.probe_worker(slot_idx, CMD_READ_TARGET_PAGE, [addr, 0, 0])
+    }
+
+    pub(super) fn probe_guest_worker(
+        &mut self,
+        slot_idx: usize,
+        params: [usize; 3],
+    ) -> Result<u64, FailReason> {
+        self.probe_worker(slot_idx, CMD_RFENCE_GUEST, params)
+    }
+
+    fn probe_worker(
+        &mut self,
+        slot_idx: usize,
+        command: usize,
+        [param0, param1, param2]: [usize; 3],
+    ) -> Result<u64, FailReason> {
         if self.poisoned || slot_idx == 0 || slot_idx > self.active_workers {
             return Err(FailReason::HardwareInconsistent);
         }
         self.next_epoch = self.next_epoch.wrapping_add(1);
         let ep = self.next_epoch;
         let slot = slot_ref(slot_idx);
-        slot.param0.store(addr, Ordering::Relaxed);
-        slot.cmd.store(CMD_READ_TARGET_PAGE, Ordering::Relaxed);
+        slot.param0.store(param0, Ordering::Relaxed);
+        slot.param1.store(param1, Ordering::Relaxed);
+        slot.param2.store(param2, Ordering::Relaxed);
+        slot.cmd.store(command, Ordering::Relaxed);
         slot.epoch.store(ep, Ordering::Release);
         if let Err(err) = self.wait_until(|| slot.done_epoch.load(Ordering::Acquire) == ep) {
             self.poisoned = true;
             return Err(err);
         }
-        Ok(slot.probe_val.load(Ordering::Acquire))
+        Ok(slot.probe_val.load(Ordering::Relaxed))
     }
 
     /// Stops all started secondary workers via `sbi::hsm::hart_stop` and verifies `STOPPED` per hart.
