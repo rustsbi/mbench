@@ -10,6 +10,7 @@ pub(crate) mod icache;
 pub(crate) mod misalign;
 pub(crate) mod mmu;
 pub(crate) mod pmu;
+pub(crate) mod rfnc_guest;
 pub(crate) mod shmem;
 pub(crate) mod smp;
 pub(crate) mod sse;

@@ -13,6 +13,7 @@ use crate::platform::{
     mmu::Sv39Config,
 };
 
+mod guest;
 mod pool;
 mod worker;
 
@@ -24,6 +25,7 @@ pub(super) const CMD_SET_SATP: usize = 2;
 pub(super) const CMD_SET_IPI_MODE: usize = 3;
 pub(super) const CMD_STOP: usize = 4;
 pub(super) const CMD_READ_TARGET_PAGE: usize = 5;
+const CMD_RFENCE_GUEST: usize = 6;
 
 pub(super) const WORKER_OFFLINE: usize = 0;
 pub(super) const WORKER_PARKED: usize = 1;

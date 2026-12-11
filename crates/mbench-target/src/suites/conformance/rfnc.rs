@@ -20,13 +20,22 @@ pub(super) static SINGLE_CASES: &[CheckCase<Platform>] = &[check_case(
     conf_rfnc_single,
 )];
 
-pub(super) static MULTI_CASES: &[CheckCase<Platform>] = &[check_case(
-    "conformance/rfnc_smp",
-    Some(SbiExtensionId::Rfnc),
-    2,
-    CaseFlags::empty(),
-    conf_rfnc_smp,
-)];
+pub(super) static MULTI_CASES: &[CheckCase<Platform>] = &[
+    check_case(
+        "conformance/rfnc_smp",
+        Some(SbiExtensionId::Rfnc),
+        2,
+        CaseFlags::empty(),
+        conf_rfnc_smp,
+    ),
+    check_case(
+        "conformance/rfnc_guest",
+        Some(SbiExtensionId::Rfnc),
+        2,
+        CaseFlags::empty(),
+        conf_rfnc_guest,
+    ),
+];
 
 fn conf_rfnc_single(env: &mut Platform) -> CheckOutcome {
     let mut ctx = CheckCtx::new();
@@ -170,4 +179,8 @@ fn conf_rfnc_smp(env: &mut Platform) -> CheckOutcome {
     }
 
     ctx.finish()
+}
+
+fn conf_rfnc_guest(env: &mut Platform) -> CheckOutcome {
+    crate::platform::rfnc_guest::check(env)
 }
