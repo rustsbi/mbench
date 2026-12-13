@@ -10,6 +10,7 @@ pub(crate) mod icache;
 pub(crate) mod misalign;
 pub(crate) mod mmu;
 pub(crate) mod pmu;
+mod rfnc_guest;
 pub(crate) mod shmem;
 pub(crate) mod smp;
 pub(crate) mod sse;
@@ -24,6 +25,7 @@ use mbench_core::{
         CounterAvailability, FailReason, HartTopology, MetaRecord, SbiExtensionId, SkipReason,
     },
 };
+pub(crate) use rfnc_guest::check as check_rfnc_guest;
 use riscv::register::{sie, sip, sstatus};
 
 use self::{

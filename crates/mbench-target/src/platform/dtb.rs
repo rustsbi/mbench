@@ -82,6 +82,7 @@ pub(crate) struct HardwareInfo {
     pub(crate) boot_hart_id: usize,
     pub(crate) hart_count: usize,
     pub(crate) hart_ids: [usize; MAX_HARTS],
+    hart_has_h_ext: [Option<bool>; MAX_HARTS],
     pub(crate) timebase_hz: u64,
     pub(crate) reserved_mem_bytes: u64,
     pub(crate) mmode_reserved_addr: Option<usize>,
@@ -93,6 +94,11 @@ pub(crate) struct HardwareInfo {
 }
 
 impl HardwareInfo {
+    /// Returns the parsed H-extension support for a hart slot, if its ISA was reported.
+    pub(crate) fn hart_has_h_ext(&self, slot_idx: usize) -> Option<bool> {
+        self.hart_has_h_ext.get(slot_idx).copied().flatten()
+    }
+
     /// Parses the FDT at `dtb_paddr`, putting `boot_hart_id` in slot 0 of `hart_ids`.
     ///
     /// # Safety
@@ -104,6 +110,7 @@ impl HardwareInfo {
             boot_hart_id,
             hart_count: 1,
             hart_ids: [0; MAX_HARTS],
+            hart_has_h_ext: [None; MAX_HARTS],
             timebase_hz: DEFAULT_TIMEBASE_HZ,
             reserved_mem_bytes: 0,
             mmode_reserved_addr: None,
@@ -191,10 +198,14 @@ fn parse_harts(fdt: &Fdt<'_>, boot_hart_id: usize, info: &mut HardwareInfo) {
         };
 
         saw_cpu = true;
-        common_isa &= detect_cpu_isa(cpu);
+        let cpu_isa = detect_cpu_isa(cpu);
+        common_isa &= cpu_isa.unwrap_or_default();
 
-        if hart_id != boot_hart_id && count < MAX_HARTS {
+        if hart_id == boot_hart_id {
+            info.hart_has_h_ext[0] = cpu_isa.map(IsaExtensions::has_h_ext);
+        } else if count < MAX_HARTS {
             info.hart_ids[count] = hart_id;
+            info.hart_has_h_ext[count] = cpu_isa.map(IsaExtensions::has_h_ext);
             count += 1;
         }
     }
@@ -209,18 +220,21 @@ fn parse_harts(fdt: &Fdt<'_>, boot_hart_id: usize, info: &mut HardwareInfo) {
     info.has_h_ext = info.isa.has_h_ext();
 }
 
-fn detect_cpu_isa(cpu: FdtNode<'_>) -> IsaExtensions {
+fn detect_cpu_isa(cpu: FdtNode<'_>) -> Option<IsaExtensions> {
     let mut exts = IsaExtensions::empty();
+    let mut reported = false;
     if let Some(ext_prop) = cpu.property("riscv,isa-extensions") {
+        reported = true;
         exts |= isa::parse_isa_extensions_list(ext_prop.value());
     }
     if let Some(isa_str) = cpu
         .property("riscv,isa")
         .and_then(|prop| prop.value_as::<&str>().ok())
     {
+        reported = true;
         exts |= isa::parse_isa_string(isa_str);
     }
-    exts
+    reported.then_some(exts)
 }
 
 fn parse_reserved_memory(fdt: &Fdt<'_>) -> (u64, Option<usize>) {
