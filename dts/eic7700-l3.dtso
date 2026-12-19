@@ -10,7 +10,7 @@
 
     mbench@90000000 {
         compatible = "rustsbi,mbench-l3-scratch";
-        reg = <0 0x90000000 0 0x00800000>;
+        reg = <0 0x90000000 0 0x00400000>;
         no-map;
     };
 };

@@ -12,28 +12,18 @@ use crate::{
     platform::{Platform, eic7700::Line},
 };
 
-const LINES_PER_KIB: usize = 1024 / size_of::<Line>();
-
-pub(super) static SPECS: &[BenchSpec<Platform>] = &[
-    spec::<128>("baseline/eic7700/128k"),
-    spec::<2048>("baseline/eic7700/2m"),
-    spec::<8192>("baseline/eic7700/8m"),
-];
-
-const fn spec<const KIB: usize>(id: &'static str) -> BenchSpec<Platform> {
-    BenchSpec {
-        meta: BenchMeta {
-            id,
-            group: BenchGroup::Baseline,
-            unit: "load",
-            required_ext: None,
-            min_harts: 1,
-            flags: BenchFlags::empty(),
-            max_batch_iters: Some(4),
-        },
-        run: chase::<KIB>,
-    }
-}
+pub(super) static SPECS: &[BenchSpec<Platform>] = &[BenchSpec {
+    meta: BenchMeta {
+        id: "baseline/eic7700/4m",
+        group: BenchGroup::Baseline,
+        unit: "load",
+        required_ext: None,
+        min_harts: 1,
+        flags: BenchFlags::empty(),
+        max_batch_iters: Some(4),
+    },
+    run: chase,
+}];
 
 // Inserting each new line after a pseudo-random predecessor preserves a
 // single cycle. Reset the seed for identical layouts across cold boots.
@@ -50,8 +40,8 @@ fn link(lines: &[Line]) {
     }
 }
 
-fn chase<const KIB: usize>(env: &mut Platform, run: BenchRun<'_, '_, '_, '_>) -> FinishedBench {
-    let lines = &env.eic7700_l3_lines[..KIB * LINES_PER_KIB];
+fn chase(env: &mut Platform, run: BenchRun<'_, '_, '_, '_>) -> FinishedBench {
+    let lines = env.eic7700_l3_lines;
     link(lines);
     run.measure_batched(env, |_, iters| {
         let mut index = 0;

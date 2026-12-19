@@ -1,7 +1,0 @@
-// SPDX-License-Identifier: MIT OR MulanPSL-2.0
-/dts-v1/;
-/plugin/;
-
-&{/chosen} {
-    rustsbi,eic7700-way-enable = <0xf>;
-};

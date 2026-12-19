@@ -13,7 +13,10 @@ use super::Platform;
 const CONFIG: *const u32 = ptr::without_provenance(0x0201_0000);
 const WAY_ENABLE: *mut u32 = ptr::without_provenance_mut(0x0201_0008);
 
-const SCRATCH_SIZE: usize = 8 << 20;
+// EIC7700 SBC has four banks, 16 ways, 1024 sets per bank and 64-byte lines.
+const L3_CONFIG: u32 = 0x060a_1004;
+const LAST_WAY: u32 = 0xf;
+const SCRATCH_SIZE: usize = 4 << 20;
 const SCRATCH_COMPAT: &str = "rustsbi,mbench-l3-scratch";
 
 #[repr(align(64))]
@@ -21,24 +24,12 @@ pub(crate) struct Line(pub(crate) AtomicU32);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Config {
-    target: Option<u32>,
     scratch: Option<usize>,
 }
 
-/// Only explicit DT requests opt a platform into cache controller accesses.
+/// The SBC uses all L3 ways as cache, as in the ESWIN Linux driver.
+/// Its firmware must not rely on L3 LIM after handing off to mbench.
 pub(super) fn discover(fdt: Fdt<'_>) -> Result<Option<Config>, &'static str> {
-    let request = fdt
-        .find_node("/chosen")
-        .and_then(|node| node.property("rustsbi,eic7700-way-enable"));
-    let reserved = fdt.find_node("/reserved-memory");
-    let scratch = reserved.and_then(|parent| {
-        parent
-            .children()
-            .find(|child| child.is_compatible(SCRATCH_COMPAT))
-    });
-    if request.is_none() && scratch.is_none() {
-        return Ok(None);
-    }
     // The SDK uses a family compatible shared by several SoCs.
     let root = fdt.root();
     if !(root.is_compatible("eswin,eic7700")
@@ -46,17 +37,18 @@ pub(super) fn discover(fdt: Fdt<'_>) -> Result<Option<Config>, &'static str> {
         || (root.is_compatible("eswin,eic7x")
             && matches!(root.model(), Ok(Some("ESWIN EIC7700 SBC A1")))))
     {
-        return Err("unrecognized EIC7700 FDT");
+        return Ok(None);
     }
-    let target = match request {
-        None => None,
-        Some(prop) => match prop.value_as::<u32>() {
-            Ok(n @ (0 | 15)) => Some(n),
-            _ => return Err("expected rustsbi,eic7700-way-enable = <0> or <15>"),
-        },
-    };
-    let scratch = scratch.map(|node| scratch_base(fdt, node)).transpose()?;
-    Ok(Some(Config { target, scratch }))
+    let scratch = fdt
+        .find_node("/reserved-memory")
+        .and_then(|parent| {
+            parent
+                .children()
+                .find(|child| child.is_compatible(SCRATCH_COMPAT))
+        })
+        .map(|node| scratch_base(fdt, node))
+        .transpose()?;
+    Ok(Some(Config { scratch }))
 }
 
 fn scratch_base(fdt: Fdt<'_>, node: FdtNode<'_>) -> Result<usize, &'static str> {
@@ -126,7 +118,7 @@ fn scratch_base(fdt: Fdt<'_>, node: FdtNode<'_>) -> Result<usize, &'static str> 
 
 /// Called once on the BSP before calibration or worker startup.
 pub(crate) fn configure(platform: &mut Platform, con: &mut impl Write) -> Result<(), &'static str> {
-    let Some(Config { target, scratch }) = platform.info().eic7700_l3? else {
+    let Some(Config { scratch }) = platform.info().eic7700_l3? else {
         return Ok(());
     };
     if let Some(base) = scratch {
@@ -139,21 +131,18 @@ pub(crate) fn configure(platform: &mut Platform, con: &mut impl Write) -> Result
             return Err("L3 scratch overlaps the payload");
         }
     }
-    // SAFETY: The EIC7700 DT request requires S-mode MMIO access to this
+    // SAFETY: The EIC7700 platform requires S-mode MMIO access to this
     // controller. Both aligned addresses are outside Rust memory.
     let (config, before) = unsafe { (CONFIG.read_volatile(), WAY_ENABLE.read_volatile()) };
-    if config != 0x060a_1004 {
+    if config != L3_CONFIG || before > LAST_WAY {
         return Err("unexpected L3 geometry");
     }
-    if target == Some(0) && before != 0 {
-        return Err("WayEnable cannot decrease, cold reset required");
-    }
-    if target == Some(15) && before < 15 {
+    if before < LAST_WAY {
         // SAFETY: Same MMIO contract. Order the partition change before readback
         // and all later memory traffic. Never issue a decreasing write.
         unsafe {
             asm!("fence iorw, iorw", options(nostack));
-            WAY_ENABLE.write_volatile(15);
+            WAY_ENABLE.write_volatile(LAST_WAY);
             asm!("fence iorw, iorw", options(nostack));
         }
     }
@@ -164,7 +153,7 @@ pub(crate) fn configure(platform: &mut Platform, con: &mut impl Write) -> Result
         "[mbench] EIC7700 WayEnable={before:#x}->{after:#x} L3={} KiB",
         (after + 1) * 256
     );
-    if after != target.unwrap_or(before) {
+    if after != LAST_WAY {
         return Err("WayEnable readback mismatch");
     }
     if let Some(base) = scratch {
