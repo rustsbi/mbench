@@ -143,7 +143,7 @@ pub(crate) fn run_all(platform: &mut Platform) -> ! {
         // Phase 1: Calibration baselines.
         run_bench_slice(baseline::SPECS, platform, &mut state, seed ^ 1);
 
-        if !platform.l3_lines.is_empty() {
+        if !platform.eic7700_l3_lines.is_empty() {
             run_bench_slice(eic7700::SPECS, platform, &mut state, seed ^ 6);
         }
 

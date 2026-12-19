@@ -88,7 +88,7 @@ pub(crate) struct Platform {
     pub(in crate::platform) counters: RiscvCounters,
     pub(in crate::platform) harts: HsmHartPool,
     pub(in crate::platform) shmem: ShmemPool,
-    pub(crate) l3_lines: &'static [eic7700::Line],
+    pub(crate) eic7700_l3_lines: &'static [eic7700::Line],
     sv39: Sv39Config,
     sv39_active: bool,
     sv39_faulted: bool,
@@ -135,7 +135,7 @@ impl Platform {
             counters,
             harts,
             shmem,
-            l3_lines: &[],
+            eic7700_l3_lines: &[],
             sv39,
             sv39_active: false,
             sv39_faulted: false,
@@ -625,7 +625,7 @@ impl Platform {
     pub(crate) fn shutdown(&self) -> ! {
         if self.caps.extensions.contains_ext(SbiExtensionId::Srst) {
             // A cold reset returns WayEnable to zero for the next trial.
-            let reset_type = if matches!(self.info.l3, Ok(Some(_))) {
+            let reset_type = if matches!(self.info.eic7700_l3, Ok(Some(_))) {
                 sbi::srst::ResetType::ColdReboot
             } else {
                 sbi::srst::ResetType::Shutdown

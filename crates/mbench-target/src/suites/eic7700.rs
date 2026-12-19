@@ -51,7 +51,7 @@ fn link(lines: &[Line]) {
 }
 
 fn chase<const KIB: usize>(env: &mut Platform, run: BenchRun<'_, '_, '_, '_>) -> FinishedBench {
-    let lines = &env.l3_lines[..KIB * LINES_PER_KIB];
+    let lines = &env.eic7700_l3_lines[..KIB * LINES_PER_KIB];
     link(lines);
     run.measure_batched(env, |_, iters| {
         let mut index = 0;

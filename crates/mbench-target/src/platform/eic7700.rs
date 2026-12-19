@@ -126,7 +126,7 @@ fn scratch_base(fdt: Fdt<'_>, node: FdtNode<'_>) -> Result<usize, &'static str> 
 
 /// Called once on the BSP before calibration or worker startup.
 pub(crate) fn configure(platform: &mut Platform, con: &mut impl Write) -> Result<(), &'static str> {
-    let Some(Config { target, scratch }) = platform.info().l3? else {
+    let Some(Config { target, scratch }) = platform.info().eic7700_l3? else {
         return Ok(());
     };
     if let Some(base) = scratch {
@@ -172,7 +172,7 @@ pub(crate) fn configure(platform: &mut Platform, con: &mut impl Write) -> Result
         let count = SCRATCH_SIZE / size_of::<Line>();
         // SAFETY: The bootloader dedicates this aligned, non-reusable DRAM
         // reservation exclusively to mbench. Initialize before borrowing it.
-        platform.l3_lines = unsafe {
+        platform.eic7700_l3_lines = unsafe {
             p.write_bytes(0, count);
             core::slice::from_raw_parts(p, count)
         };
