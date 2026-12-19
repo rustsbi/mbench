@@ -4,6 +4,7 @@ pub(crate) mod boot;
 pub(crate) mod console;
 pub(crate) mod counters;
 pub(crate) mod dtb;
+pub(crate) mod eic7700;
 mod guards;
 pub(crate) mod hsm;
 pub(crate) mod icache;
@@ -87,6 +88,7 @@ pub(crate) struct Platform {
     pub(in crate::platform) counters: RiscvCounters,
     pub(in crate::platform) harts: HsmHartPool,
     pub(in crate::platform) shmem: ShmemPool,
+    pub(crate) l3_lines: &'static [eic7700::Line],
     sv39: Sv39Config,
     sv39_active: bool,
     sv39_faulted: bool,
@@ -133,6 +135,7 @@ impl Platform {
             counters,
             harts,
             shmem,
+            l3_lines: &[],
             sv39,
             sv39_active: false,
             sv39_faulted: false,
@@ -618,13 +621,16 @@ impl Platform {
         warnings
     }
 
-    /// Requests system shutdown via SBI SRST (if available) and halts forever.
+    /// Requests a cold restart for L3 trials, otherwise shutdown, and halts on return.
     pub(crate) fn shutdown(&self) -> ! {
         if self.caps.extensions.contains_ext(SbiExtensionId::Srst) {
-            let _ = sbi::srst::system_reset(
-                sbi::srst::ResetType::Shutdown,
-                sbi::srst::ResetReason::NoReason,
-            );
+            // A cold reset returns WayEnable to zero for the next trial.
+            let reset_type = if matches!(self.info.l3, Ok(Some(_))) {
+                sbi::srst::ResetType::ColdReboot
+            } else {
+                sbi::srst::ResetType::Shutdown
+            };
+            let _ = sbi::srst::system_reset(reset_type, sbi::srst::ResetReason::NoReason);
         }
         loop {
             riscv::asm::wfi();

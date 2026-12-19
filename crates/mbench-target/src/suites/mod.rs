@@ -4,6 +4,7 @@
 
 pub(crate) mod baseline;
 pub(crate) mod conformance;
+mod eic7700;
 pub(crate) mod ext_base;
 pub(crate) mod ext_dbtr;
 pub(crate) mod ext_hsm;
@@ -80,6 +81,10 @@ pub(crate) fn run_all(platform: &mut Platform) -> ! {
         platform.info().bootargs,
     );
     let mut con = platform.console();
+    if let Err(reason) = crate::platform::eic7700::configure(platform, &mut con) {
+        let _ = writeln!(con, "[mbench] L3 configuration error: {reason}");
+        platform.shutdown();
+    }
     let meta = platform.meta_record(cfg);
     let _ = protocol::write_meta_line(&meta, &mut con);
     if let Some(mh) = cfg.max_harts {
@@ -137,6 +142,10 @@ pub(crate) fn run_all(platform: &mut Platform) -> ! {
 
         // Phase 1: Calibration baselines.
         run_bench_slice(baseline::SPECS, platform, &mut state, seed ^ 1);
+
+        if !platform.l3_lines.is_empty() {
+            run_bench_slice(eic7700::SPECS, platform, &mut state, seed ^ 6);
+        }
 
         // Phase 2: Single-hart SBI extensions & implicit trap-and-emulate suite.
         run_bench_slice(&SINGLE_HART_SPECS, platform, &mut state, seed ^ 2);

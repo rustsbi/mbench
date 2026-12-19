@@ -89,6 +89,7 @@ pub(crate) struct HardwareInfo {
     pub(crate) has_sstc: bool,
     pub(crate) has_h_ext: bool,
     pub(crate) uart16550: Option<Uart16550Config>,
+    pub(crate) l3: Result<Option<super::eic7700::Config>, &'static str>,
     pub(crate) bootargs: &'static str,
 }
 
@@ -111,6 +112,7 @@ impl HardwareInfo {
             has_sstc: false,
             has_h_ext: false,
             uart16550: None,
+            l3: Ok(None),
             bootargs: "",
         };
         info.hart_ids[0] = boot_hart_id;
@@ -123,6 +125,8 @@ impl HardwareInfo {
         let Ok(fdt) = (unsafe { Fdt::from_raw(dtb_paddr as *const u8) }) else {
             return info;
         };
+
+        info.l3 = super::eic7700::discover(fdt);
 
         if let Some(chosen) = fdt.chosen()
             && let Ok(Some(raw)) = chosen.bootargs()

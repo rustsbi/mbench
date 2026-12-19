@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT OR MulanPSL-2.0
+/dts-v1/;
+/plugin/;
+
+// EIC7700 SBC A1 with 64-bit address and size cells.
+// Ensure this DRAM range is free and writable by the S-mode payload.
+&{/reserved-memory} {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    mbench@90000000 {
+        compatible = "rustsbi,mbench-l3-scratch";
+        reg = <0 0x90000000 0 0x00800000>;
+        no-map;
+    };
+};

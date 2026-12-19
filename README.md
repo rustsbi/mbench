@@ -139,3 +139,54 @@ mode=all|check|bench profile=quick|normal|thorough order=fixed|shuffle seed=<u64
 ```bash
 mbench compare board-opensbi.log board-rustsbi.log --metric cycles
 ```
+
+### One RV64 payload for multiple boards
+
+Use the same S-mode `mbench.bin` on RV64IMAC systems with SBI firmware and
+a common load address (default `0x80200000`). Pass the hart ID in `a0` and the
+board FDT in `a1`. Keep it outside the image including BSS. An ordinary DTB
+leaves EIC7700 cache registers untouched and requires no L3 test buffer.
+
+#### EIC7700 SBC A1 cache trials
+
+The optional overlays require an EIC7700 DTB with `/chosen` and `/reserved-memory`
+(two address cells and two size cells). Firmware must grant S-mode access to
+the cache controller at `0x02010000`. Ensure the scratch region is free writable
+DRAM dedicated to mbench or adjust its unit address and reg property together.
+
+| Overlay | Effect |
+| --- | --- |
+| `eic7700-l3.dtbo` | Reserves 8 MiB at 0x90000000 for dependent-load tests. |
+| `eic7700-way-0.dtbo` | Requires WayEnable 0 (one way, 256 KiB). |
+| `eic7700-way-f.dtbo` | Enables 16 ways (4 MiB). Use only when nothing needs L3 LIM. |
+
+Omitting `/chosen/rustsbi,eic7700-way-enable` preserves the current setting.
+WayEnable can only increase until reset. The payload checks the geometry and
+readback before calibration and requests a cold reboot after L3 trials.
+
+Build overlays from source with the following command. Skip this step for the binary package.
+
+```sh
+for src in dts/*.dtso; do
+    dtc -@ -I dts -O dtb -o "$(basename "$src" .dtso).dtbo" "$src"
+done
+```
+
+Generate both device trees from the same original SBC A1 DTB.
+
+```sh
+for way in 0 f; do
+    fdtoverlay -i board.dtb -o "way-$way.dtb" eic7700-l3.dtbo "eic7700-way-$way.dtbo"
+    fdtput -t s "way-$way.dtb" /chosen bootargs \
+        'mode=bench profile=thorough order=fixed seed=42 max_harts=1 filter=baseline/eic7700/'
+done
+```
+
+Start each run from a cold reset. Pass the selected DTB to the payload and
+preserve its bootargs. Firmware that substitutes its own DTB needs a subsequent
+loader that passes the selected tree. Verify serial WayEnable readback before
+comparing logs with `mbench compare way0.log wayf.log --metric cycles`.
+
+Each test reports cost per dependent load in a randomized cycle with one link
+per 64-byte line. The 2 MiB working set fits only in the larger L3 configuration.
+The 128 KiB and 8 MiB cases provide controls below and above both L3 capacities.
