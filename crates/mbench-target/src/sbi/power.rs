@@ -72,7 +72,6 @@ pub(crate) mod srst {
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     pub(crate) enum ResetType {
         Shutdown = sbi_spec::srst::RESET_TYPE_SHUTDOWN,
-        ColdReboot = sbi_spec::srst::RESET_TYPE_COLD_REBOOT,
     }
 
     #[repr(u32)]

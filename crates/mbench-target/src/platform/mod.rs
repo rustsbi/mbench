@@ -621,16 +621,13 @@ impl Platform {
         warnings
     }
 
-    /// Requests a cold restart for L3 trials, otherwise shutdown, and halts on return.
+    /// Requests system shutdown via SBI SRST (if available) and halts forever.
     pub(crate) fn shutdown(&self) -> ! {
         if self.caps.extensions.contains_ext(SbiExtensionId::Srst) {
-            // A cold reset returns WayEnable to zero for the next trial.
-            let reset_type = if matches!(self.info.eic7700_l3, Ok(Some(_))) {
-                sbi::srst::ResetType::ColdReboot
-            } else {
-                sbi::srst::ResetType::Shutdown
-            };
-            let _ = sbi::srst::system_reset(reset_type, sbi::srst::ResetReason::NoReason);
+            let _ = sbi::srst::system_reset(
+                sbi::srst::ResetType::Shutdown,
+                sbi::srst::ResetReason::NoReason,
+            );
         }
         loop {
             riscv::asm::wfi();
